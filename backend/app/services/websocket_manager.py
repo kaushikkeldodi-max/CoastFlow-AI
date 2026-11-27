@@ -42,3 +42,5 @@ class WebSocketConnectionManager:
 
 
 ws_manager = WebSocketConnectionManager()
+vessels_ws_manager = WebSocketConnectionManager()
+

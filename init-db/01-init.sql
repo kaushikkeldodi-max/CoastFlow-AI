@@ -20,3 +20,4 @@ CREATE TABLE IF NOT EXISTS vessel_positions (
 CREATE INDEX IF NOT EXISTS idx_vessel_positions_location ON vessel_positions USING GIST (location);
 CREATE INDEX IF NOT EXISTS idx_vessel_positions_mmsi ON vessel_positions (mmsi);
 CREATE INDEX IF NOT EXISTS idx_vessel_positions_timestamp ON vessel_positions (timestamp DESC);
+

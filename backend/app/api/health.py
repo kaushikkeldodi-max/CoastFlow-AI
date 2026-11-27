@@ -19,3 +19,4 @@ async def health_check():
         "database_configured": bool(settings.DATABASE_URL),
         "ais_stream_configured": bool(settings.AISSTREAM_API_KEY),
     }
+

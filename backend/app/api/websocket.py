@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from app.services.websocket_manager import ws_manager
+from app.services.websocket_manager import vessels_ws_manager, ws_manager
 
 logger = logging.getLogger("coastflow.api.ws")
 router = APIRouter(tags=["WebSocket"])
@@ -73,3 +73,46 @@ async def websocket_stream_endpoint(websocket: WebSocket):
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
         ws_manager.disconnect(websocket)
+
+
+@router.websocket("/ws/vessels")
+async def websocket_vessels_endpoint(websocket: WebSocket):
+    """
+    WebSocket endpoint broadcasting real-time vessel position updates
+    (from AISStream.io or the fallback Mumbai/JNPT simulator).
+    """
+    from app.services.ais_service import ais_service
+
+    await vessels_ws_manager.connect(websocket)
+    await websocket.send_text(
+        json.dumps({
+            "type": "connection_ack",
+            "channel": "vessels",
+            "mode": ais_service.mode,
+            "message": "Subscribed to CoastFlow AI live vessel positions",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
+    )
+
+    try:
+        while True:
+            raw_text = await websocket.receive_text()
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError:
+                data = {"raw": raw_text}
+
+            if data.get("type") == "ping":
+                await websocket.send_text(
+                    json.dumps({
+                        "type": "pong",
+                        "mode": ais_service.mode,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                )
+    except WebSocketDisconnect:
+        vessels_ws_manager.disconnect(websocket)
+    except Exception as e:
+        logger.error(f"Vessels WebSocket error: {e}")
+        vessels_ws_manager.disconnect(websocket)
+

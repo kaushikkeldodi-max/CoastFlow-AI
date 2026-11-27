@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.api.health import router as health_router
 from app.api.websocket import router as ws_router
+from app.api import router as eta_router
+from app.services.ais_service import ais_service
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,7 +19,9 @@ logger = logging.getLogger("coastflow")
 async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.PROJECT_NAME} v{settings.VERSION} [{settings.ENVIRONMENT}]")
     logger.info(f"Database URL configured: {settings.DATABASE_URL.split('@')[-1] if '@' in settings.DATABASE_URL else 'local'}")
+    ais_service.start()
     yield
+    await ais_service.stop()
     logger.info(f"Shutting down {settings.PROJECT_NAME}")
 
 
@@ -40,6 +44,7 @@ app.add_middleware(
 # Register routers
 app.include_router(health_router, prefix="/api")
 app.include_router(ws_router)
+app.include_router(eta_router)
 
 
 @app.get("/", tags=["Root"])
@@ -50,4 +55,6 @@ async def root():
         "docs_url": "/docs",
         "health_check": "/api/health",
         "websocket_stream": "/ws",
+        "websocket_vessels": "/ws/vessels",
     }
+

@@ -224,3 +224,4 @@ Store model artifacts, weights, and configurations inside `backend/models/`:
 
 ## 📜 License
 MIT License. CoastFlow AI platform.
+
