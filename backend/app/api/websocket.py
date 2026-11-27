@@ -1,0 +1,75 @@
+import asyncio
+import json
+import logging
+from datetime import datetime, timezone
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from app.services.websocket_manager import ws_manager
+
+logger = logging.getLogger("coastflow.api.ws")
+router = APIRouter(tags=["WebSocket"])
+
+
+@router.websocket("/ws")
+@router.websocket("/api/ws/stream")
+async def websocket_stream_endpoint(websocket: WebSocket):
+    """
+    WebSocket endpoint for real-time marine traffic, AIS streaming, and coastal telemetry.
+    Supports client commands like:
+      - {"type": "ping"} -> replies {"type": "pong", ...}
+      - {"type": "subscribe", "channel": "ais"} -> subscribes to stream
+    """
+    await ws_manager.connect(websocket)
+
+    # Send initial welcome and connection ack
+    await websocket.send_text(
+        json.dumps({
+            "type": "connection_ack",
+            "message": "Connected to CoastFlow AI real-time stream",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        })
+    )
+
+    try:
+        while True:
+            raw_text = await websocket.receive_text()
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError:
+                data = {"raw": raw_text}
+
+            msg_type = data.get("type", "message")
+            if msg_type == "ping":
+                await websocket.send_text(
+                    json.dumps({
+                        "type": "pong",
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                )
+            elif msg_type == "simulate_feed":
+                # Helper to test live AIS packet streaming for frontend development
+                sample_packet = {
+                    "type": "ais_position_report",
+                    "mmsi": data.get("mmsi", "367123456"),
+                    "ship_name": data.get("ship_name", "PACIFIC TRACER"),
+                    "latitude": 37.7749,
+                    "longitude": -122.4194,
+                    "speed_knots": 14.2,
+                    "heading": 245,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+                await websocket.send_text(json.dumps(sample_packet))
+            else:
+                # Echo receipt
+                await websocket.send_text(
+                    json.dumps({
+                        "type": "ack",
+                        "received": data,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                    })
+                )
+
+    except WebSocketDisconnect:
+        ws_manager.disconnect(websocket)
+    except Exception as e:
+        logger.error(f"WebSocket error: {e}")
+        ws_manager.disconnect(websocket)

@@ -1,0 +1,50 @@
+# Environment variables and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node.js / Frontend
+frontend/node_modules/
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/.vite/
+.npm/
+
+# Database data directories
+postgres_data/
+
+# Machine Learning Model Weight Binaries (ignore large weights, track code & docs)
+backend/models/*.pt
+backend/models/*.pth
+backend/models/*.onnx
+backend/models/*.pkl
+backend/models/*.h5
+backend/models/*.bin
+!backend/models/.gitkeep
+!backend/models/README.md
+
+# Operating System and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
