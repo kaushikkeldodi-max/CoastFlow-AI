@@ -9,6 +9,9 @@ export function useVesselStream() {
   const [connectionStatus, setConnectionStatus] = useState('connecting') // 'connecting' | 'connected' | 'disconnected'
   const [streamMode, setStreamMode] = useState(null) // 'aisstream' | 'simulator' | null
   const [lastMessageAt, setLastMessageAt] = useState(null)
+  const [alerts, setAlerts] = useState([])
+  const [alertsLoading, setAlertsLoading] = useState(true)
+  const [alertsError, setAlertsError] = useState(null)
 
   const wsRef = useRef(null)
   const reconnectTimerRef = useRef(null)
@@ -75,6 +78,14 @@ export function useVesselStream() {
             return
           }
 
+          if (payload.type === 'risk_alert' && payload.alert) {
+            setAlerts((previous) => [
+              payload.alert,
+              ...previous.filter((item) => item.id !== payload.alert.id),
+            ].slice(0, 50))
+            return
+          }
+
           if (payload.type === 'vessel_update' && payload.vessel) {
             const vessel = payload.vessel
             if (payload.source) setStreamMode(payload.source)
@@ -117,6 +128,28 @@ export function useVesselStream() {
     }
   }, [])
 
+  const reloadAlerts = () => {
+    setAlertsLoading(true)
+    setAlertsError(null)
+    return fetch('/api/alerts')
+      .then((response) => {
+        if (!response.ok) throw new Error(`Alerts unavailable (HTTP ${response.status})`)
+        return response.json()
+      })
+      .then((data) => {
+        if (Array.isArray(data)) setAlerts(data)
+        else throw new Error('Alerts service returned an invalid response')
+      })
+      .catch((error) => setAlertsError(error.message || 'Could not load alerts.'))
+      .finally(() => setAlertsLoading(false))
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    reloadAlerts()
+    return () => { cancelled = true }
+  }, [])
+
   const vessels = Object.values(vesselsByMmsi)
 
   return {
@@ -124,6 +157,10 @@ export function useVesselStream() {
     connectionStatus,
     streamMode,
     lastMessageAt,
+    alerts,
+    alertsLoading,
+    alertsError,
+    reloadAlerts,
   }
 }
 

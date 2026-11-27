@@ -11,11 +11,19 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import websockets
+from sqlalchemy import desc, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.config import settings
 from app.db.database import async_session_maker
-from app.db.models import Vessel, make_point
+from app.db.models import Alert, Vessel, WeatherEvent, make_point
+from app.services.risk_service import (
+    RollingAnomalyDetector,
+    alert_cooldown_cutoff,
+    risk_reason,
+    risk_severity,
+    score_weather_risk,
+)
 from app.services.websocket_manager import vessels_ws_manager
 
 logger = logging.getLogger("coastflow.ais_service")
@@ -279,6 +287,8 @@ class AISStreamService:
         self._task: Optional[asyncio.Task] = None
         self._simulator = SimulatedFleet()
         self.mode: str = "initializing"
+        self._latest_vessels: Dict[str, Dict[str, Any]] = {}
+        self._anomaly_detector = RollingAnomalyDetector()
 
     def start(self) -> None:
         if self._task is None or self._task.done():
@@ -336,8 +346,7 @@ class AISStreamService:
                 vessel_data = parse_ais_position_report(raw_message)
                 if not vessel_data:
                     continue
-                await upsert_vessel(vessel_data)
-                await broadcast_vessel_update(vessel_data, source="aisstream")
+                await self._process_vessel_update(vessel_data, source="aisstream")
 
     async def _run_simulator_loop(self, max_cycles: Optional[int] = None) -> None:
         self.mode = "simulator"
@@ -347,10 +356,84 @@ class AISStreamService:
         while max_cycles is None or cycle < max_cycles:
             updates = self._simulator.step(dt_seconds=interval_seconds)
             for vessel_data in updates:
-                await upsert_vessel(vessel_data)
-                await broadcast_vessel_update(vessel_data, source="simulator")
+                await self._process_vessel_update(vessel_data, source="simulator")
             cycle += 1
             await asyncio.sleep(interval_seconds)
+
+    async def _process_vessel_update(self, vessel_data: Dict[str, Any], source: str) -> None:
+        """Persist, score, alert, and broadcast one normalized vessel update."""
+        self._latest_vessels[str(vessel_data["mmsi"])] = vessel_data
+        anomaly = self._anomaly_detector.observe(vessel_data, self._latest_vessels.values())
+        await upsert_vessel(vessel_data)
+        await self._score_and_create_alert(vessel_data, anomaly)
+        await broadcast_vessel_update(vessel_data, source=source)
+
+    async def _score_and_create_alert(self, vessel_data: Dict[str, Any], anomaly: dict) -> None:
+        """Combine behavior and active weather risk and create a deduplicated alert."""
+        try:
+            now = vessel_data.get("last_updated") or datetime.now(timezone.utc)
+            async with async_session_maker() as session:
+                weather_events = (
+                    await session.execute(
+                        select(WeatherEvent).where(
+                            WeatherEvent.start_time <= now,
+                            or_(WeatherEvent.end_time.is_(None), WeatherEvent.end_time >= now),
+                        )
+                    )
+                ).scalars().all()
+                weather = score_weather_risk(weather_events, anomaly["route_points"], now)
+                risk_score = max(float(anomaly["score"]), float(weather["score"]))
+                if risk_score < settings.RISK_ALERT_THRESHOLD:
+                    return
+
+                vessel = (
+                    await session.execute(
+                        select(Vessel).where(Vessel.mmsi == str(vessel_data["mmsi"]))
+                    )
+                ).scalar_one_or_none()
+                if vessel is None:
+                    return
+
+                recent_alert = (
+                    await session.execute(
+                        select(Alert)
+                        .where(
+                            Alert.related_vessel_id == vessel.id,
+                            Alert.type == "vessel_risk",
+                            Alert.resolved.is_(False),
+                            Alert.created_at >= alert_cooldown_cutoff(),
+                        )
+                        .order_by(desc(Alert.created_at))
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if recent_alert is not None:
+                    return
+
+                reason = risk_reason(anomaly, weather)
+                alert = Alert(
+                    type="vessel_risk",
+                    severity=risk_severity(risk_score),
+                    description=(
+                        f"Risk score {risk_score:.0f}/100 for {vessel_data['name']}. {reason}"
+                    ),
+                    related_vessel_id=vessel.id,
+                )
+                session.add(alert)
+                await session.commit()
+                await vessels_ws_manager.broadcast({
+                    "type": "risk_alert",
+                    "alert": {
+                        "id": str(alert.id),
+                        "mmsi": str(vessel_data["mmsi"]),
+                        "score": risk_score,
+                        "severity": alert.severity,
+                        "reason": reason,
+                    },
+                })
+        except Exception as exc:
+            # Risk scoring must not stop the AIS ingestion loop when the DB is unavailable.
+            logger.warning("Risk scoring skipped for MMSI %s: %s", vessel_data["mmsi"], exc)
 
 
 ais_service = AISStreamService()

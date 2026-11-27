@@ -1,5 +1,5 @@
 import React from 'react'
-import { Waves, Radio, Ship, Anchor, Package } from 'lucide-react'
+import { Waves, Radio, Ship, Anchor, Package, SlidersHorizontal, Bell, Users } from 'lucide-react'
 
 const STATUS_STYLES = {
   connected: {
@@ -31,6 +31,10 @@ export default function Header({
   onTogglePorts,
   onToggleStreamInfo,
   onToggleWarehouses,
+  onToggleSimulator,
+  onToggleAlerts,
+  onToggleContacts,
+  alertCount,
   activePanel,
 }) {
   const status = STATUS_STYLES[connectionStatus] || STATUS_STYLES.disconnected
@@ -67,6 +71,40 @@ export default function Header({
           <Ship className="w-3.5 h-3.5 text-cyan-400" />
           <span className="font-semibold text-white">{vesselCount}</span>
           <span className="text-slate-400">Vessels</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleSimulator}
+          className={`hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'simulator'
+            ? 'bg-amber-950/70 border-amber-700 text-amber-200'
+            : 'bg-slate-900/90 border-slate-800 hover:bg-slate-800/90'
+            }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 text-amber-300" />
+          <span className="text-slate-400">Simulator</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleAlerts}
+          className={`hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'alerts'
+            ? 'bg-rose-950/70 border-rose-700 text-rose-200'
+            : 'bg-slate-900/90 border-slate-800 hover:bg-slate-800/90'
+            }`}
+        >
+          <Bell className="w-3.5 h-3.5 text-rose-300" />
+          <span className="font-semibold text-white">{alertCount}</span>
+          <span className="text-slate-400">Alerts</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleContacts}
+          className={`hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'contacts'
+            ? 'bg-cyan-950/70 border-cyan-700 text-cyan-200'
+            : 'bg-slate-900/90 border-slate-800 hover:bg-slate-800/90'
+            }`}
+        >
+          <Users className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-slate-400">Contacts</span>
         </button>
 
         <button

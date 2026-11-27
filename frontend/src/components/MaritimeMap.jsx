@@ -169,6 +169,29 @@ function createPortIcon(port) {
   });
 }
 
+function createWarehouseIcon(warehouse, isSelected = false) {
+  const fill = isSelected ? '#c084fc' : '#a855f7';
+  const border = isSelected ? '#f5d0fe' : '#581c87';
+  const utilization = warehouse.capacity > 0
+    ? Math.round((warehouse.current_utilization / warehouse.capacity) * 100)
+    : 0;
+
+  return L.divIcon({
+    className: 'custom-warehouse-icon',
+    iconSize: [34, 34],
+    iconAnchor: [17, 17],
+    popupAnchor: [0, -17],
+    html: `
+      <div style="width:34px;height:34px;border-radius:10px;background:#1e1033;border:2px solid ${border};display:flex;align-items:center;justify-content:center;box-shadow:0 0 ${isSelected ? 16 : 10}px rgba(168,85,247,0.65);position:relative;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="${fill}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 21V8l9-5 9 5v13"/><path d="M3 10h18M7 21v-7h4v7M13 14h4v7"/>
+        </svg>
+        <span style="position:absolute;transform:translate(20px,-20px);padding:1px 4px;border-radius:9999px;background:#581c87;color:#f3e8ff;font-size:9px;font-weight:700;">${utilization}%</span>
+      </div>
+    `,
+  });
+}
+
 function formatHeading(heading) {
   if (heading === null || heading === undefined) return 'N/A';
   return `${Math.round(heading)}°`;
@@ -179,7 +202,15 @@ function formatSpeed(speed) {
   return `${Number(speed).toFixed(1)} kn`;
 }
 
-export default function MaritimeMap({ ports, vessels, selectedMmsi, onSelectVessel }) {
+export default function MaritimeMap({
+  ports,
+  warehouses = [],
+  vessels,
+  selectedMmsi,
+  selectedWarehouseId,
+  onSelectVessel,
+  onSelectWarehouse,
+}) {
   const portIcons = useMemo(() => {
     const map = {};
     ports.forEach((p) => {
@@ -187,6 +218,17 @@ export default function MaritimeMap({ ports, vessels, selectedMmsi, onSelectVess
     });
     return map;
   }, [ports]);
+
+  const warehouseIcons = useMemo(() => {
+    const map = {};
+    warehouses.forEach((warehouse) => {
+      map[warehouse.id] = createWarehouseIcon(
+        warehouse,
+        warehouse.id === selectedWarehouseId,
+      );
+    });
+    return map;
+  }, [warehouses, selectedWarehouseId]);
 
   return (
     <MapContainer
@@ -247,6 +289,54 @@ export default function MaritimeMap({ ports, vessels, selectedMmsi, onSelectVess
           </Popup>
         </Marker>
       ))}
+
+      {/* Warehouse markers */}
+      {warehouses.map((warehouse) => {
+        const utilization = warehouse.capacity > 0
+          ? Math.round((warehouse.current_utilization / warehouse.capacity) * 100)
+          : 0;
+
+        return (
+          <Marker
+            key={warehouse.id}
+            position={[warehouse.lat, warehouse.lon]}
+            icon={warehouseIcons[warehouse.id]}
+            zIndexOffset={warehouse.id === selectedWarehouseId ? 950 : 450}
+            eventHandlers={{
+              click: () => onSelectWarehouse && onSelectWarehouse(warehouse.id),
+            }}
+          >
+            <Popup>
+              <div className="p-3.5 space-y-2.5 text-xs">
+                <div>
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-purple-400">
+                    Distribution center
+                  </span>
+                  <h3 className="text-sm font-bold text-white leading-snug mt-0.5">
+                    {warehouse.name}
+                  </h3>
+                </div>
+                <div className="rounded-lg bg-slate-950/90 border border-slate-800 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Utilization</span>
+                    <span className="font-bold text-purple-300">{utilization}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-purple-500 rounded-full"
+                      style={{ width: `${Math.min(utilization, 100)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>{warehouse.current_utilization} / {warehouse.capacity} units</span>
+                    <span>{warehouse.lat.toFixed(3)}°, {warehouse.lon.toFixed(3)}°</span>
+                  </div>
+                </div>
+              </div>
+            </Popup>
+          </Marker>
+        );
+      })}
 
       {/* Live Vessel Markers */}
       {vessels.map((vessel) => (

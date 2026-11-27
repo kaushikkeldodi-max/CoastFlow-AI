@@ -57,7 +57,8 @@
 
 /* Remove default square background on custom Leaflet divIcons */
 .custom-vessel-icon,
-.custom-port-icon {
+.custom-port-icon,
+.custom-warehouse-icon {
   background: transparent !important;
   border: none !important;
 }
