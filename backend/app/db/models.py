@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    Enum,
     func,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -129,6 +130,9 @@ class Warehouse(Base):
     cargo_items: Mapped[List["Cargo"]] = relationship(
         "Cargo", back_populates="destination_warehouse"
     )
+    trucks: Mapped[List["Truck"]] = relationship(
+        "Truck", back_populates="destination_warehouse"
+    )
 
     def __repr__(self) -> str:
         return f"<Warehouse(id={self.id}, name='{self.name}', util={self.current_utilization}/{self.capacity})>"
@@ -150,6 +154,12 @@ class Cargo(Base):
         index=True,
     )
     type: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unit: Mapped[str] = mapped_column(String(50), nullable=False, default="units")
+    container_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    seal_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    high_value: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     weight: Mapped[float] = mapped_column(Float, nullable=False)
     destination_warehouse_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         UUID(as_uuid=True),
@@ -166,9 +176,68 @@ class Cargo(Base):
     destination_warehouse: Mapped[Optional["Warehouse"]] = relationship(
         "Warehouse", back_populates="cargo_items"
     )
+    evidence_images: Mapped[List["CargoEvidenceImage"]] = relationship(
+        "CargoEvidenceImage", back_populates="cargo", cascade="all, delete-orphan"
+    )
+    trucks: Mapped[List["Truck"]] = relationship("Truck", back_populates="cargo")
 
     def __repr__(self) -> str:
         return f"<Cargo(id={self.id}, type='{self.type}', weight={self.weight}, status='{self.status}')>"
+
+
+class Truck(Base):
+    __tablename__ = "trucks"
+    __table_args__ = (
+        CheckConstraint("speed IS NULL OR speed >= 0", name="ck_trucks_speed_non_negative"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    cargo_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cargo.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    origin_port: Mapped[str] = mapped_column(String(255), nullable=False)
+    destination_warehouse_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    current_lat: Mapped[float] = mapped_column(Float, nullable=False)
+    current_lon: Mapped[float] = mapped_column(Float, nullable=False)
+    location: Mapped[Optional[WKTElement]] = mapped_column(
+        Geometry(geometry_type="POINT", srid=4326, spatial_index=True), nullable=True
+    )
+    speed: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    status: Mapped[str] = mapped_column(
+        Enum("en_route", "delivered", "idle", name="truck_status"),
+        nullable=False,
+        default="en_route",
+        index=True,
+    )
+    eta: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_updated: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now(), index=True
+    )
+
+    cargo: Mapped[Optional["Cargo"]] = relationship("Cargo", back_populates="trucks")
+    destination_warehouse: Mapped["Warehouse"] = relationship("Warehouse", back_populates="trucks")
+
+    def __repr__(self) -> str:
+        return f"<Truck(id={self.id}, name='{self.name}', status='{self.status}')>"
+
+
+class CargoEvidenceImage(Base):
+    __tablename__ = "cargo_evidence_images"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    cargo_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cargo.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    storage_path: Mapped[str] = mapped_column(String(500), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    cargo: Mapped["Cargo"] = relationship("Cargo", back_populates="evidence_images")
 
 
 class WeatherEvent(Base):

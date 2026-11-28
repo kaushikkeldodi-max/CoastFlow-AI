@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
 import useEtaPrediction from '../hooks/useEtaPrediction';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, Popup, TileLayer } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { MUMBAI_JNPT_CENTER } from '../data/ports';
 
@@ -27,6 +27,36 @@ function createShipIcon(isSelected = false) {
       </div>
     `,
   });
+}
+
+function createTruckIcon() {
+  return L.divIcon({
+    className: 'custom-truck-icon',
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -14],
+    html: '<div style="width:28px;height:28px;border-radius:8px;background:#f59e0b;border:2px solid #fffbeb;display:flex;align-items:center;justify-content:center;box-shadow:0 0 10px rgba(245,158,11,.75)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#451a03" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="2"/><circle cx="18" cy="18" r="2"/></svg></div>',
+  });
+}
+
+function TruckMarker({ truck }) {
+  const route = (truck.route || []).map((point) => [point.lat, point.lon]);
+  return <>
+    {route.length > 1 && <Polyline positions={route} pathOptions={{ color: '#f59e0b', weight: 2, dashArray: '6 8', opacity: 0.8 }} />}
+    <Marker position={[truck.current_lat, truck.current_lon]} icon={createTruckIcon()} zIndexOffset={700}>
+      <Popup>
+        <div className="space-y-2 p-3.5 text-xs">
+          <div><div className="text-[10px] uppercase tracking-wider text-amber-300">Inland truck</div><h3 className="text-sm font-bold text-white">{truck.name}</h3></div>
+          <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 space-y-1">
+            <div><span className="text-slate-500">Cargo: </span><span className="text-slate-200">{truck.cargo ? `${truck.cargo.type} (${truck.cargo.quantity} ${truck.cargo.unit})` : 'General cargo'}</span></div>
+            <div><span className="text-slate-500">Destination: </span><span className="text-amber-200">{truck.destination_warehouse?.name || 'Warehouse'}</span></div>
+            <div><span className="text-slate-500">Speed: </span>{Number(truck.speed || 0).toFixed(1)} km/h</div>
+            <div><span className="text-slate-500">ETA: </span>{truck.eta ? new Date(truck.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Calculating...'}</div>
+          </div>
+        </div>
+      </Popup>
+    </Marker>
+  </>;
 }
 
 function VesselMarker({ vessel, isSelected, onSelect }) {
@@ -206,6 +236,7 @@ export default function MaritimeMap({
   ports,
   warehouses = [],
   vessels,
+  trucks = [],
   selectedMmsi,
   selectedWarehouseId,
   onSelectVessel,
@@ -339,6 +370,9 @@ export default function MaritimeMap({
       })}
 
       {/* Live Vessel Markers */}
+      {/* Inland truck routes and live markers */}
+      {trucks.map((truck) => <TruckMarker key={truck.id} truck={truck} />)}
+
       {vessels.map((vessel) => (
         <VesselMarker
           key={vessel.mmsi}

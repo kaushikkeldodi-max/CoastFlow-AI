@@ -3,7 +3,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from app.services.websocket_manager import vessels_ws_manager, ws_manager
+from app.services.websocket_manager import trucks_ws_manager, vessels_ws_manager, ws_manager
 
 logger = logging.getLogger("coastflow.api.ws")
 router = APIRouter(tags=["WebSocket"])
@@ -112,7 +112,36 @@ async def websocket_vessels_endpoint(websocket: WebSocket):
                 )
     except WebSocketDisconnect:
         vessels_ws_manager.disconnect(websocket)
-    except Exception as e:
-        logger.error(f"Vessels WebSocket error: {e}")
+    except Exception as exc:
+        logger.error("Vessels WebSocket error: %s", exc)
         vessels_ws_manager.disconnect(websocket)
+
+
+@router.websocket("/ws/trucks")
+async def websocket_trucks_endpoint(websocket: WebSocket):
+    """Broadcast live inland truck simulator updates."""
+    from app.services.truck_service import truck_service
+
+    await trucks_ws_manager.connect(websocket)
+    await websocket.send_text(json.dumps({
+        "type": "connection_ack",
+        "channel": "trucks",
+        "mode": "simulator",
+        "message": "Subscribed to CoastFlow AI inland truck positions",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }))
+    try:
+        while True:
+            data = json.loads(await websocket.receive_text())
+            if data.get("type") == "ping":
+                await websocket.send_text(json.dumps({
+                    "type": "pong",
+                    "mode": "simulator",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }))
+    except WebSocketDisconnect:
+        trucks_ws_manager.disconnect(websocket)
+    except Exception as exc:
+        logger.error("Trucks WebSocket error: %s", exc)
+        trucks_ws_manager.disconnect(websocket)
 

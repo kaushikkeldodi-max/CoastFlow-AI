@@ -186,6 +186,18 @@ async def broadcast_vessel_update(vessel_data: Dict[str, Any], source: str) -> N
 class SimulatedFleet:
     """Fallback simulator generating realistic vessel movements around Mumbai / JNPT."""
 
+    @staticmethod
+    def _is_demo_water(lat: float, lon: float) -> bool:
+        """Keep demo vessels in rough sea corridors instead of the land mask.
+
+        This is only for the fallback simulator. Live AIS coordinates are stored
+        exactly as received and are never altered by this check.
+        """
+        western_approach = 18.68 <= lat <= 19.12 and 72.50 <= lon <= 72.81
+        southern_approach = 18.68 <= lat <= 18.88 and 72.81 < lon <= 72.98
+        jnpt_harbour_approach = 18.84 <= lat <= 19.06 and 72.94 <= lon <= 73.08
+        return western_approach or southern_approach or jnpt_harbour_approach
+
     def __init__(self) -> None:
         self.vessels: List[Dict[str, Any]] = [
             {
@@ -200,8 +212,8 @@ class SimulatedFleet:
             {
                 "mmsi": "419002567",
                 "name": "MSC NHAVA SHEVA",
-                "lat": 18.9210,
-                "lon": 72.8820,
+                "lat": 18.9000,
+                "lon": 72.9600,
                 "speed": 9.8,
                 "heading": 78.0,
                 "destination_port": "NSICT / DP World Nhava Sheva",
@@ -228,7 +240,7 @@ class SimulatedFleet:
                 "mmsi": "419005445",
                 "name": "TUG URAN STAR",
                 "lat": 18.9410,
-                "lon": 72.9280,
+                "lon": 72.9600,
                 "speed": 6.5,
                 "heading": 210.0,
                 "destination_port": "Jawaharlal Nehru Port (JNPT / Nhava Sheva)",
@@ -262,17 +274,21 @@ class SimulatedFleet:
             new_lat = vessel["lat"] + d_lat
             new_lon = vessel["lon"] + d_lon
 
-            # Gentle course correction if approaching outer demo bounds
-            if new_lat < 18.68 or new_lat > 19.12 or new_lon < 72.55 or new_lon > 72.98:
-                vessel["heading"] = (vessel["heading"] + 145.0 + random.uniform(-15.0, 15.0)) % 360.0
+            # Reject land/out-of-corridor positions and turn the vessel back
+            # toward the simulated sea lane. This prevents the demo marker from
+            # appearing on the map's land surface.
+            if not self._is_demo_water(new_lat, new_lon):
+                vessel["heading"] = (vessel["heading"] + 165.0 + random.uniform(-12.0, 12.0)) % 360.0
+                new_lat = vessel["lat"]
+                new_lon = vessel["lon"]
             else:
                 vessel["heading"] = (vessel["heading"] + random.uniform(-4.0, 4.0)) % 360.0
 
             vessel["speed"] = round(
                 max(2.0, min(18.0, vessel["speed"] + random.uniform(-0.3, 0.3))), 2
             )
-            vessel["lat"] = round(max(18.62, min(19.20, new_lat)), 6)
-            vessel["lon"] = round(max(72.45, min(73.02, new_lon)), 6)
+            vessel["lat"] = round(new_lat, 6)
+            vessel["lon"] = round(new_lon, 6)
             vessel["heading"] = round(vessel["heading"], 2)
 
             updates.append({**vessel, "last_updated": now})

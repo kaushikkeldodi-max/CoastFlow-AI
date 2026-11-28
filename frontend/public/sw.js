@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coastflow-offline-v1'
+const CACHE_NAME = 'coastflow-offline-v3'
 const APP_SHELL = ['/', '/index.html', '/manifest.json']
 
 self.addEventListener('install', (event) => {
@@ -17,6 +17,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirstWithCache(event.request))
     return
   }
+  // Never cache other API responses. A transient backend error must not become
+  // a permanent offline response for cargo, uploads, or other live features.
+  if (url.pathname.startsWith('/api/')) return
   if (event.request.method === 'GET' && url.origin === self.location.origin) {
     event.respondWith(caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
       const copy = response.clone()

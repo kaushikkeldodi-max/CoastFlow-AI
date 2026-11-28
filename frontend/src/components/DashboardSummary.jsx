@@ -35,11 +35,11 @@ export default function DashboardSummary({ role, onRoleChange, vesselCount, aler
   ]
 
   return (
-    <section className="relative z-[800] flex-shrink-0 border-b border-slate-800/90 bg-slate-950/95 px-4 py-3 backdrop-blur-md sm:px-6">
+    <section className="relative z-[800] flex-shrink-0 border-b border-slate-800 bg-slate-950 px-4 py-3 sm:px-6">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-4">
           {metrics.map(({ label, value, icon: Icon, tone, note }) => (
-            <div key={label} className="rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2">
+            <div key={label} className="rounded-lg border border-slate-800 bg-slate-900 px-3 py-2">
               <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-slate-500">{label}</span><Icon className={`h-3.5 w-3.5 ${tone}`} /></div>
               <div className="mt-1 text-lg font-semibold leading-none text-white">{value}</div>
               <div className="mt-1 truncate text-[10px] text-slate-500">{note}</div>

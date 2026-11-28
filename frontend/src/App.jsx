@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react'
-import { ChevronDown, ChevronUp, Navigation, Ship, Anchor, Radio, X, Package } from 'lucide-react'
+import { ChevronDown, ChevronUp, Navigation, Ship, Truck, Anchor, Radio, X, Package } from 'lucide-react'
 import Header from './components/Header'
 import MaritimeMap from './components/MaritimeMap'
 import DemandChart from './components/DemandChart'
@@ -10,6 +10,10 @@ import { PORTS } from './data/ports'
 import { WAREHOUSES } from './data/warehouses'
 import { useVesselStream } from './hooks/useVesselStream'
 import DashboardSummary from './components/DashboardSummary'
+import CargoEvidencePage from './components/CargoEvidencePage'
+import VoyageForecastPage from './components/VoyageForecastPage'
+import RouteOptimizationPage from './components/RouteOptimizationPage'
+import useTruckStream from './hooks/useTruckStream'
 
 const ROLE_FOCUS = {
   'Port Ops': { showPorts: true, showWarehouses: false, showVessels: true, alertTerms: null },
@@ -20,6 +24,7 @@ const ROLE_FOCUS = {
 
 export default function App() {
   const { vessels, connectionStatus, streamMode, alerts, alertsLoading, alertsError, reloadAlerts } = useVesselStream()
+  const { trucks } = useTruckStream()
   const [selectedMmsi, setSelectedMmsi] = useState(null)
   const [panelOpen, setPanelOpen] = useState(true)
   const [activePanel, setActivePanel] = useState(null) // 'vessels' | 'ports' | 'stream' | 'warehouses' | null
@@ -47,18 +52,23 @@ export default function App() {
         connectionStatus={connectionStatus}
         streamMode={streamMode}
         vesselCount={visibleVessels.length}
+        truckCount={trucks.length}
         portCount={visiblePorts.length}
         activePanel={activePanel}
         onToggleVessels={() => {
           toggleActivePanel('vessels')
           setPanelOpen(true)
         }}
+        onToggleTrucks={() => toggleActivePanel('trucks')}
         onTogglePorts={() => toggleActivePanel('ports')}
         onToggleStreamInfo={() => toggleActivePanel('stream')}
         onToggleWarehouses={() => toggleActivePanel('warehouses')}
         onToggleSimulator={() => toggleActivePanel('simulator')}
         onToggleAlerts={() => toggleActivePanel('alerts')}
         onToggleContacts={() => toggleActivePanel('contacts')}
+        onToggleCargo={() => toggleActivePanel('cargo')}
+        onToggleVoyage={() => toggleActivePanel('voyage')}
+        onToggleRouteOptimization={() => toggleActivePanel('route-optimization')}
         alertCount={relevantAlerts.length}
       />
 
@@ -74,6 +84,7 @@ export default function App() {
         <MaritimeMap
           ports={visiblePorts}
           warehouses={visibleWarehouses}
+          trucks={trucks}
           vessels={visibleVessels}
           selectedMmsi={selectedMmsi}
           selectedWarehouseId={selectedWarehouseId}
@@ -85,6 +96,12 @@ export default function App() {
         />
 
         {activePanel === 'contacts' && <ContactsPage onClose={() => setActivePanel(null)} />}
+
+        {activePanel === 'cargo' && <CargoEvidencePage vessels={vessels} onClose={() => setActivePanel(null)} />}
+
+        {activePanel === 'voyage' && <VoyageForecastPage vessels={vessels} onClose={() => setActivePanel(null)} />}
+
+        {activePanel === 'route-optimization' && <RouteOptimizationPage onClose={() => setActivePanel(null)} />}
 
         {activePanel === 'simulator' && (
           <SimulationPanel
@@ -98,9 +115,25 @@ export default function App() {
           <AlertPanel alerts={relevantAlerts} alertsLoading={alertsLoading} alertsError={alertsError} onRetry={reloadAlerts} onClose={() => setActivePanel(null)} />
         )}
 
+        {activePanel === 'trucks' && (
+          <aside className="absolute top-16 right-4 z-[950] w-80 sm:w-96 rounded-xl border border-slate-700 bg-slate-950 shadow-2xl overflow-hidden">
+            <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2.5 text-xs font-semibold text-slate-200">
+              <div className="flex items-center gap-2"><Truck className="h-4 w-4 text-amber-400" /><span>Inland Trucks</span><span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">{trucks.length}</span></div>
+              <button onClick={() => setActivePanel(null)} className="text-slate-400 hover:text-white"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="max-h-96 divide-y divide-slate-800/70 overflow-y-auto">
+              {trucks.length === 0 && <div className="p-5 text-center text-xs text-slate-500">Waiting for truck simulator updates...</div>}
+              {trucks.map((truck) => <div key={truck.id} className="p-3.5">
+                <div className="flex items-start justify-between gap-3"><div><div className="text-xs font-semibold text-white">{truck.name}</div><div className="mt-1 text-[11px] text-slate-400">{truck.cargo?.type || 'General cargo'} · {truck.destination_warehouse?.name || 'Warehouse'}</div></div><span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${truck.status === 'delivered' ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'}`}>{truck.status.replace('_', ' ')}</span></div>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]"><div><div className="text-slate-600">Speed</div><div className="text-slate-300">{Number(truck.speed || 0).toFixed(1)} km/h</div></div><div><div className="text-slate-600">ETA</div><div className="text-slate-300">{truck.eta ? new Date(truck.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</div></div><div><div className="text-slate-600">From</div><div className="truncate text-slate-300">{truck.origin_port}</div></div></div>
+              </div>)}
+            </div>
+          </aside>
+        )}
+
         {/* AIS Simulator / Stream Info Popover */}
         {activePanel === 'stream' && (
-          <div className="absolute top-16 right-4 z-[950] w-72 rounded-xl bg-slate-950/95 backdrop-blur-md border border-slate-800/90 shadow-2xl p-4">
+          <div className="absolute top-16 right-4 z-[950] w-72 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center space-x-2 text-sm font-semibold text-white">
                 <Radio className="w-4 h-4 text-cyan-400" />
@@ -129,7 +162,7 @@ export default function App() {
 
         {/* Ports Panel */}
         {activePanel === 'ports' && (
-          <aside className="absolute top-16 right-4 z-[950] w-72 sm:w-80 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800/90 shadow-2xl overflow-hidden">
+          <aside className="absolute top-16 right-4 z-[950] w-72 sm:w-80 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden">
             <div className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-200 border-b border-slate-800/80">
               <div className="flex items-center space-x-2">
                 <Anchor className="w-4 h-4 text-blue-400" />
@@ -157,11 +190,11 @@ export default function App() {
 
         {/* Warehouses Panel */}
         {activePanel === 'warehouses' && (
-          <aside className="absolute top-16 right-4 z-[950] w-80 sm:w-96 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800/90 shadow-2xl overflow-hidden">
+          <aside className="absolute top-16 right-4 z-[950] w-80 sm:w-96 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden">
             <div className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-200 border-b border-slate-800/80">
               <div className="flex items-center space-x-2">
                 <Package className="w-4 h-4 text-purple-400" />
-                <span>Warehouses</span>
+                <span>Storage &amp; Warehouses</span>
                 <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-purple-300">
                   {WAREHOUSES.length}
                 </span>
@@ -179,7 +212,7 @@ export default function App() {
 
             <div className="max-h-96 overflow-y-auto">
               <div className="divide-y divide-slate-800/60">
-                {visibleWarehouses.map((wh) => {
+                {WAREHOUSES.map((wh) => {
                   const isSelected = wh.id === selectedWarehouseId
                   const utilizationPct = Math.round((wh.current_utilization / wh.capacity) * 100)
                   return (
@@ -214,7 +247,7 @@ export default function App() {
         )}
 
         {/* Floating Live Vessel Telemetry Overlay */}
-        <aside className="absolute bottom-4 left-4 z-[900] w-72 sm:w-80 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800/90 shadow-2xl overflow-hidden">
+        <aside className="absolute bottom-4 left-4 z-[900] w-72 sm:w-80 rounded-xl bg-slate-950 border border-slate-700 shadow-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setPanelOpen((prev) => !prev)}

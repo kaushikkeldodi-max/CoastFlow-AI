@@ -83,3 +83,75 @@
   background-color: #1e293b !important;
   color: #38bdf8 !important;
 }
+
+/* Keep dashboard surfaces crisp and fully opaque. */
+[class*="bg-slate-950/"],
+[class*="bg-slate-900/"],
+[class*="bg-slate-800/"],
+[class*="bg-emerald-950/"],
+[class*="bg-cyan-950/"],
+[class*="bg-purple-950/"],
+[class*="bg-rose-950/"],
+[class*="bg-orange-950/"],
+[class*="bg-amber-950/"] {
+  background-color: #0f172a !important;
+  backdrop-filter: none !important;
+}
+
+[class*="bg-slate-950/"] {
+  background-color: #020617 !important;
+}
+
+/* Workspace panels must remain solid so the map never shows through. */
+.contacts-surface,
+.cargo-surface,
+.workspace-surface {
+  background-color: #020617 !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+}
+
+.contacts-surface [class*="bg-slate-900/"],
+.cargo-surface [class*="bg-slate-900/"] {
+  background-color: #0f172a !important;
+  backdrop-filter: none !important;
+}
+
+.contacts-surface [class*="bg-rose-950/"] {
+  background-color: #4c0519 !important;
+}
+
+.contacts-surface [class*="bg-orange-950/"] {
+  background-color: #431407 !important;
+}
+
+.contacts-surface [class*="bg-amber-950/"] {
+  background-color: #451a03 !important;
+}
+
+/* Cargo is a separate workspace; keep every inventory card fully solid. */
+.cargo-surface [class*="bg-slate-900/"] {
+  background-color: #0f172a !important;
+  backdrop-filter: none !important;
+}
+
+.cargo-surface [class*="bg-slate-950/"] {
+  background-color: #020617 !important;
+  backdrop-filter: none !important;
+}
+
+.cargo-surface [class*="bg-emerald-950/"] {
+  background-color: #022c22 !important;
+  backdrop-filter: none !important;
+}
+
+.cargo-surface [class*="bg-rose-950/"] {
+  background-color: #4c0519 !important;
+  backdrop-filter: none !important;
+}
+
+.cargo-surface [class*="bg-amber-950/"] {
+  background-color: #451a03 !important;
+  backdrop-filter: none !important;
+}

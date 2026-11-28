@@ -1,5 +1,5 @@
 import React from 'react'
-import { Waves, Radio, Ship, Anchor, Package, SlidersHorizontal, Bell, Users } from 'lucide-react'
+import { Waves, Radio, Ship, Truck, Anchor, Package, SlidersHorizontal, Bell, Users, PackageCheck, Route } from 'lucide-react'
 
 const STATUS_STYLES = {
   connected: {
@@ -26,21 +26,26 @@ export default function Header({
   connectionStatus,
   streamMode,
   vesselCount,
+  truckCount,
   portCount,
   onToggleVessels,
+  onToggleTrucks,
   onTogglePorts,
   onToggleStreamInfo,
   onToggleWarehouses,
   onToggleSimulator,
   onToggleAlerts,
   onToggleContacts,
+  onToggleCargo,
+  onToggleVoyage,
+  onToggleRouteOptimization,
   alertCount,
   activePanel,
 }) {
   const status = STATUS_STYLES[connectionStatus] || STATUS_STYLES.disconnected
 
   return (
-    <header className="h-14 flex-shrink-0 border-b border-slate-800/90 bg-slate-950/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between z-[1000]">
+    <header className="h-14 flex-shrink-0 border-b border-slate-800 bg-slate-950 px-4 sm:px-6 flex items-center justify-between z-[1000]">
       {/* Left: Brand */}
       <div className="flex items-center space-x-3">
         <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
@@ -59,7 +64,7 @@ export default function Header({
       </div>
 
       {/* Right: Telemetry & Live Connection Indicator */}
-      <div className="flex items-center space-x-2.5 sm:space-x-3">
+      <div className="flex min-w-0 items-center space-x-2.5 overflow-x-auto sm:space-x-3">
         <button
           type="button"
           onClick={onToggleVessels}
@@ -71,6 +76,34 @@ export default function Header({
           <Ship className="w-3.5 h-3.5 text-cyan-400" />
           <span className="font-semibold text-white">{vesselCount}</span>
           <span className="text-slate-400">Vessels</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleVoyage}
+          className={`flex flex-shrink-0 items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'voyage'
+            ? 'bg-cyan-950 border-cyan-700 text-cyan-200'
+            : 'bg-slate-900 border-slate-800 hover:bg-slate-800'
+            }`}
+        >
+          <Route className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-slate-200">Voyage Tracker</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleRouteOptimization}
+          className={`flex flex-shrink-0 items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'route-optimization' ? 'bg-amber-950 border-amber-700 text-amber-200' : 'bg-slate-900 border-slate-800 hover:bg-slate-800'}`}
+        >
+          <Route className="w-3.5 h-3.5 text-amber-400" />
+          <span className="text-slate-200">Route Optimizer</span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleTrucks}
+          className={`flex flex-shrink-0 items-center space-x-1.5 rounded-lg border px-2.5 py-1 text-xs text-slate-300 transition-colors ${activePanel === 'trucks' ? 'bg-amber-950 border-amber-700 text-amber-200' : 'bg-slate-900 border-slate-800 hover:bg-slate-800'}`}
+        >
+          <Truck className="h-3.5 w-3.5 text-amber-400" />
+          <span className="font-semibold text-white">{truckCount}</span>
+          <span className="text-slate-400">Trucks</span>
         </button>
         <button
           type="button"
@@ -106,7 +139,17 @@ export default function Header({
           <Users className="w-3.5 h-3.5 text-cyan-400" />
           <span className="text-slate-400">Contacts</span>
         </button>
-
+        <button
+          type="button"
+          onClick={onToggleCargo}
+          className={`hidden md:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs text-slate-300 transition-colors ${activePanel === 'cargo'
+            ? 'bg-emerald-950/70 border-emerald-700 text-emerald-200'
+            : 'bg-slate-900/90 border-slate-800 hover:bg-slate-800/90'
+            }`}
+        >
+          <PackageCheck className="w-3.5 h-3.5 text-emerald-400" />
+          <span className="text-slate-400">Cargo</span>
+        </button>
         <button
           type="button"
           onClick={onTogglePorts}
@@ -128,7 +171,7 @@ export default function Header({
             }`}
         >
           <Package className="w-3.5 h-3.5 text-purple-400" />
-          <span className="text-slate-400">Warehouses</span>
+          <span className="text-slate-400">Storage</span>
         </button>
 
         {streamMode && (

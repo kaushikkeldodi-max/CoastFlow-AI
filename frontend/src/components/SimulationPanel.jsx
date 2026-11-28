@@ -13,7 +13,7 @@ const SCENARIOS = [
 function Metric({ label, before, after, suffix = '' }) {
   const delta = after - before
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
+    <div className="rounded-lg border border-slate-800 bg-slate-900 p-2.5">
       <div className="text-[10px] uppercase tracking-wide text-slate-500">{label}</div>
       <div className="mt-1 flex items-end justify-between gap-2">
         <div className="text-sm font-semibold text-white">
@@ -80,7 +80,7 @@ export default function SimulationPanel({ ports, warehouses, onClose }) {
   }
 
   return (
-    <aside className="absolute top-16 right-4 z-[950] w-[min(92vw,30rem)] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-xl border border-slate-800/90 bg-slate-950/95 p-4 shadow-2xl backdrop-blur-md">
+    <aside className="absolute top-16 right-4 z-[950] w-[min(92vw,30rem)] max-h-[calc(100vh-5rem)] overflow-y-auto rounded-xl border border-slate-700 bg-slate-950 p-4 shadow-2xl">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-sm font-semibold text-white">

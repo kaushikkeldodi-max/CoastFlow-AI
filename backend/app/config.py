@@ -23,6 +23,7 @@ class Settings(BaseSettings):
 
     # External APIs
     AISSTREAM_API_KEY: str = ""
+    ROUTING_SERVICE_URL: str = "https://router.project-osrm.org/route/v1/driving"
     ANTHROPIC_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-4-6"
     RISK_ALERT_THRESHOLD: float = 65.0

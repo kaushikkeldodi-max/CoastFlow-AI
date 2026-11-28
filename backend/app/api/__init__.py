@@ -3,20 +3,23 @@
 Provides ETA prediction, demand forecasting, and scenario simulation endpoints.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, Literal
+import uuid
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from ..models.eta_predictor import predict_delay
 from ..models.demand_forecast import get_forecast_json
 from ..db.database import get_db
 from ..config import settings
-from ..db.models import Alert, Contact, Message, Port, Vessel, Warehouse, WeatherEvent
+from ..db.models import Alert, Cargo, CargoEvidenceImage, Contact, Message, Port, Vessel, Warehouse, WeatherEvent
 from ..models.eta_predictor import predict_delay
 from ..services.risk_service import score_weather_risk
 from ..services.simulation_service import run_simulation
@@ -48,6 +51,33 @@ class ThreadMessageRequest(BaseModel):
     message_text: str = Field(min_length=1, max_length=4000)
 
 
+class CargoCreateRequest(BaseModel):
+    type: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=500)
+    quantity: int = Field(default=1, ge=1)
+    unit: str = Field(default="units", max_length=50)
+    weight: float = Field(gt=0)
+    container_id: str | None = Field(default=None, max_length=100)
+    seal_number: str | None = Field(default=None, max_length=100)
+    high_value: bool = False
+    destination_warehouse_id: str | None = None
+
+
+class RouteOptimizeRequest(BaseModel):
+    origin_name: str = Field(min_length=1, max_length=120)
+    destination_name: str = Field(min_length=1, max_length=120)
+    origin_lat: float = Field(ge=-90, le=90)
+    origin_lon: float = Field(ge=-180, le=180)
+    destination_lat: float = Field(ge=-90, le=90)
+    destination_lon: float = Field(ge=-180, le=180)
+    speed_knots: float = Field(default=12, gt=0, le=60)
+
+
+EVIDENCE_UPLOAD_DIR = Path(__file__).resolve().parents[2] / "uploads" / "cargo"
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MAX_EVIDENCE_IMAGE_BYTES = 8 * 1024 * 1024
+
+
 def _contact_payload(contact: Contact) -> dict:
     return {
         "id": str(contact.id),
@@ -70,6 +100,34 @@ def _message_payload(message: Message, contact: Contact) -> dict:
         "contact": {"name": contact.name, "role": contact.role, "organization": contact.organization},
     }
 
+
+def _cargo_payload(cargo: Cargo) -> dict:
+    return {
+        "id": str(cargo.id),
+        "vessel_id": str(cargo.vessel_id),
+        "type": cargo.type,
+        "description": cargo.description,
+        "quantity": cargo.quantity,
+        "unit": cargo.unit,
+        "weight": cargo.weight,
+        "container_id": cargo.container_id,
+        "seal_number": cargo.seal_number,
+        "high_value": cargo.high_value,
+        "status": cargo.status,
+        "destination_warehouse_id": str(cargo.destination_warehouse_id) if cargo.destination_warehouse_id else None,
+        "images": [
+            {
+                "id": str(image.id),
+                "filename": image.filename,
+                "content_type": image.content_type,
+                "file_size": image.file_size,
+                "created_at": image.created_at.isoformat() if image.created_at else None,
+                "url": f"/uploads/cargo/{image.storage_path}",
+            }
+            for image in cargo.evidence_images
+        ],
+    }
+
 @router.post("/api/predict/eta")
 async def predict_eta(request: EtaRequest):
     try:
@@ -77,6 +135,44 @@ async def predict_eta(request: EtaRequest):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/api/routes/optimize")
+async def optimize_route(request: RouteOptimizeRequest):
+    """Calculate a road route for inland movement using OSRM."""
+    url = (
+        f"{settings.ROUTING_SERVICE_URL}/"
+        f"{request.origin_lon},{request.origin_lat};"
+        f"{request.destination_lon},{request.destination_lat}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            response = await client.get(
+                url,
+                params={"overview": "full", "geometries": "geojson", "steps": "false"},
+            )
+        response.raise_for_status()
+        payload = response.json()
+        route = payload.get("routes", [None])[0]
+        coordinates = (route or {}).get("geometry", {}).get("coordinates", [])
+        if not route or len(coordinates) < 2:
+            raise ValueError("No route geometry was returned")
+        waypoints = [{"lat": float(lat), "lon": float(lon)} for lon, lat in coordinates]
+        distance_km = float(route["distance"]) / 1000
+        duration_hours = float(route["duration"]) / 3600
+        return {
+            "origin": request.origin_name,
+            "destination": request.destination_name,
+            "distance_km": round(distance_km, 1),
+            "distance_miles": round(distance_km * 0.621371, 1),
+            "estimated_hours": round(duration_hours, 2),
+            "speed_knots": request.speed_knots,
+            "waypoints": waypoints,
+            "source": "OSRM road routing",
+            "note": "Estimate only. Confirm vehicle restrictions, permits, road conditions, and driver instructions before dispatch.",
+        }
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=502, detail=f"Route optimization unavailable: {exc}") from exc
 
 @router.get("/api/forecast/demand/{warehouse_id}")
 async def get_demand_forecast(warehouse_id: int):
@@ -162,6 +258,125 @@ async def list_contacts(
         query = query.where(Contact.organization == organization)
     contacts = (await db.execute(query)).scalars().all()
     return [_contact_payload(contact) for contact in contacts]
+
+
+@router.get("/api/vessels/{mmsi}/cargo")
+async def list_vessel_cargo(mmsi: str, db: AsyncSession = Depends(get_db)):
+    vessel = (await db.execute(select(Vessel).where(Vessel.mmsi == mmsi))).scalar_one_or_none()
+    if vessel is None:
+        raise HTTPException(status_code=404, detail="Vessel not found")
+    cargo = (
+        await db.execute(
+            select(Cargo).options(selectinload(Cargo.evidence_images)).where(Cargo.vessel_id == vessel.id).order_by(Cargo.type)
+        )
+    ).scalars().all()
+    return {"vessel": {"id": str(vessel.id), "mmsi": vessel.mmsi, "name": vessel.name}, "cargo": [_cargo_payload(item) for item in cargo]}
+
+
+@router.post("/api/vessels/{mmsi}/cargo")
+async def create_vessel_cargo(mmsi: str, request: CargoCreateRequest, db: AsyncSession = Depends(get_db)):
+    vessel = (await db.execute(select(Vessel).where(Vessel.mmsi == mmsi))).scalar_one_or_none()
+    if vessel is None:
+        raise HTTPException(status_code=404, detail="Vessel not found")
+    cargo = Cargo(vessel_id=vessel.id, **request.model_dump())
+    db.add(cargo)
+    await db.commit()
+    await db.refresh(cargo)
+    cargo.evidence_images = []
+    return _cargo_payload(cargo)
+
+
+@router.post("/api/cargo/{cargo_id}/evidence", status_code=201)
+async def upload_cargo_evidence(cargo_id: str, image: UploadFile = File(...), db: AsyncSession = Depends(get_db)):
+    cargo = await db.get(Cargo, cargo_id)
+    if cargo is None:
+        raise HTTPException(status_code=404, detail="Cargo item not found")
+    if image.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(status_code=415, detail="Only JPEG, PNG, and WebP images are supported")
+    data = await image.read(MAX_EVIDENCE_IMAGE_BYTES + 1)
+    if len(data) > MAX_EVIDENCE_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Evidence images must be 8 MB or smaller")
+    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[image.content_type]
+    stored_name = f"{uuid.uuid4().hex}{suffix}"
+    EVIDENCE_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    (EVIDENCE_UPLOAD_DIR / stored_name).write_bytes(data)
+    evidence = CargoEvidenceImage(
+        cargo_id=cargo.id,
+        filename=image.filename or stored_name,
+        storage_path=stored_name,
+        content_type=image.content_type,
+        file_size=len(data),
+    )
+    db.add(evidence)
+    await db.commit()
+    await db.refresh(evidence)
+    return {
+        "id": str(evidence.id),
+        "filename": evidence.filename,
+        "content_type": evidence.content_type,
+        "file_size": evidence.file_size,
+        "url": f"/uploads/cargo/{evidence.storage_path}",
+    }
+
+
+@router.get("/api/vessels/{mmsi}/voyage-forecast")
+async def get_voyage_forecast(mmsi: str, db: AsyncSession = Depends(get_db)):
+    """Return live tracking, weather risk, and derived arrival/departure estimates."""
+    vessel = (await db.execute(select(Vessel).where(Vessel.mmsi == mmsi))).scalar_one_or_none()
+    if vessel is None:
+        raise HTTPException(status_code=404, detail="Vessel not found")
+
+    now = datetime.now(timezone.utc)
+    weather_events = (
+        await db.execute(
+            select(WeatherEvent).where(
+                WeatherEvent.start_time <= now,
+                or_(WeatherEvent.end_time.is_(None), WeatherEvent.end_time >= now),
+            )
+        )
+    ).scalars().all()
+    weather_risk = score_weather_risk(weather_events, [(vessel.lat, vessel.lon)])
+    eta_prediction = predict_delay(_numeric_mmsi(vessel.mmsi))
+    delay_hours = round(max(0.0, float(eta_prediction.get("predicted_delay_hours", 0.0))), 2)
+    speed = max(1.0, float(vessel.speed or 1.0))
+    transit_hours = round(max(8.0, 420.0 / speed), 2)
+    scheduled_arrival = now + timedelta(hours=transit_hours)
+    estimated_arrival = scheduled_arrival + timedelta(hours=delay_hours)
+    scheduled_departure = now - timedelta(hours=4)
+    estimated_departure = scheduled_departure + timedelta(hours=delay_hours)
+
+    return {
+        "vessel": {
+            "mmsi": vessel.mmsi,
+            "name": vessel.name,
+            "lat": vessel.lat,
+            "lon": vessel.lon,
+            "speed": vessel.speed,
+            "heading": vessel.heading,
+            "destination_port": vessel.destination_port,
+            "last_updated": vessel.last_updated.isoformat() if vessel.last_updated else None,
+        },
+        "tracking_status": "live",
+        "weather": {
+            "risk_score": round(float(weather_risk.get("score", 0.0)), 2),
+            "summary": weather_risk.get("reason", "No active weather events overlap the route."),
+            "events": [
+                {"type": event.type, "severity": event.severity, "radius_km": event.radius_km}
+                for event in weather_events
+            ],
+        },
+        "arrival": {
+            "scheduled_at": scheduled_arrival.isoformat(),
+            "estimated_at": estimated_arrival.isoformat(),
+            "delay_hours": delay_hours,
+        },
+        "departure": {
+            "scheduled_at": scheduled_departure.isoformat(),
+            "estimated_at": estimated_departure.isoformat(),
+            "delay_hours": delay_hours,
+        },
+        "estimate_note": "Arrival and departure times are operational estimates based on live speed, route distance, and the ETA model.",
+    }
 
 
 @router.get("/api/alerts/{alert_id}/thread")

@@ -48,7 +48,7 @@ export default function AlertPanel({ alerts, alertsLoading = false, alertsError 
   }, [selectedAlert?.id])
 
   return (
-    <aside className="absolute top-16 right-4 z-[950] flex h-[calc(100vh-5rem)] w-[min(94vw,28rem)] flex-col overflow-hidden rounded-xl border border-slate-800/90 bg-slate-950/95 shadow-2xl backdrop-blur-md">
+    <aside className="absolute top-16 right-4 z-[950] flex h-[calc(100vh-5rem)] w-[min(94vw,28rem)] flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-950 shadow-2xl">
       <div className="flex items-center justify-between border-b border-slate-800/80 px-4 py-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           {selectedAlert && <button type="button" onClick={() => setSelectedAlert(null)} className="text-slate-400 hover:text-white" aria-label="Back to alerts"><ArrowLeft className="h-4 w-4" /></button>}

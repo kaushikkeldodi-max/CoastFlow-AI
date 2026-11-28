@@ -74,7 +74,7 @@ export default function ContactsPage({ onClose }) {
   }
 
   return (
-    <section className="absolute inset-0 z-[980] overflow-hidden bg-slate-950/98">
+    <section className="contacts-surface absolute inset-0 z-[980] overflow-hidden bg-slate-950" style={{ backgroundColor: '#020617', opacity: 1 }}>
       <div className="flex h-full flex-col">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4 sm:px-7">
           <div className="flex items-center gap-3">
@@ -98,7 +98,7 @@ export default function ContactsPage({ onClose }) {
             </div>
           </div>
 
-          <aside className="flex min-h-[20rem] min-w-0 flex-col bg-slate-950/70">
+          <aside className="flex min-h-[20rem] min-w-0 flex-col bg-slate-950" style={{ backgroundColor: '#020617', opacity: 1 }}>
             {!selectedAlert ? <>
               <div className="border-b border-slate-800 p-5"><p className="text-xs uppercase tracking-wider text-slate-500">Coordination inbox</p><h3 className="mt-1 text-sm font-semibold text-white">Latest alerts</h3><p className="mt-1 text-xs text-slate-400">Select an alert to open its message thread.</p></div>
               <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">{alerts.map((alert) => <button key={alert.id} type="button" onClick={() => openThread(alert)} className="flex w-full items-center gap-3 p-4 text-left hover:bg-slate-900"><div className={`rounded-lg border p-2 ${severityStyles[alert.severity] || severityStyles.low}`}><ShieldAlert className="h-4 w-4" /></div><div className="min-w-0 flex-1"><div className="truncate text-xs font-semibold text-white">{alert.type || 'Risk alert'}</div><div className="mt-1 line-clamp-2 text-[11px] text-slate-400">{alert.description || alert.reason}</div></div><ChevronRight className="h-4 w-4 text-slate-600" /></button>)}{alerts.length === 0 && <p className="p-5 text-xs text-slate-500">No active alerts available.</p>}</div>
