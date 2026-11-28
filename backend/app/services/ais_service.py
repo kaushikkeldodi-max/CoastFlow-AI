@@ -188,70 +188,88 @@ class SimulatedFleet:
 
     @staticmethod
     def _is_demo_water(lat: float, lon: float) -> bool:
-        """Keep demo vessels in rough sea corridors instead of the land mask.
+        """Keep demo vessels in real sea/harbour corridors, away from Mumbai land mass.
+
+        Mumbai peninsula occupies roughly lon 72.77-72.90 for lat 18.87-19.08.
+        Water zones are defined to avoid that land mass entirely.
 
         This is only for the fallback simulator. Live AIS coordinates are stored
         exactly as received and are never altered by this check.
         """
-        western_approach = 18.68 <= lat <= 19.12 and 72.50 <= lon <= 72.81
-        southern_approach = 18.68 <= lat <= 18.88 and 72.81 < lon <= 72.98
-        jnpt_harbour_approach = 18.84 <= lat <= 19.06 and 72.94 <= lon <= 73.08
-        return western_approach or southern_approach or jnpt_harbour_approach
+        # Open Arabian Sea west of Mumbai peninsula (safely clear of land)
+        western_approach = 18.68 <= lat <= 19.10 and 72.50 <= lon <= 72.76
+
+        # Southern sea approach corridor (south of Colaba / south Mumbai tip)
+        southern_approach = 18.68 <= lat <= 18.88 and 72.76 < lon <= 72.97
+
+        # Mumbai Harbour — the water body east of Mumbai island and west of Nhava Sheva
+        mumbai_harbour = 18.87 <= lat <= 18.99 and 72.84 <= lon <= 72.96
+
+        # JNPT / Nhava Sheva harbour and approach channel
+        jnpt_harbour = 18.84 <= lat <= 18.98 and 72.94 <= lon <= 73.08
+
+        return western_approach or southern_approach or mumbai_harbour or jnpt_harbour
 
     def __init__(self) -> None:
         self.vessels: List[Dict[str, Any]] = [
             {
+                # Arabian Sea western approach — clearly in open sea
                 "mmsi": "419001234",
                 "name": "MV SAHYADRI EXPRESS",
-                "lat": 18.8950,
-                "lon": 72.7850,
+                "lat": 18.8600,
+                "lon": 72.7200,
                 "speed": 13.5,
-                "heading": 62.0,
+                "heading": 75.0,  # heading east toward Mumbai Harbour
                 "destination_port": "Jawaharlal Nehru Port (JNPT / Nhava Sheva)",
             },
             {
+                # Mumbai Harbour — between Mumbai island and Nhava Sheva
                 "mmsi": "419002567",
                 "name": "MSC NHAVA SHEVA",
-                "lat": 18.9000,
-                "lon": 72.9600,
+                "lat": 18.9150,
+                "lon": 72.8900,
                 "speed": 9.8,
-                "heading": 78.0,
+                "heading": 95.0,  # heading east toward JNPT
                 "destination_port": "NSICT / DP World Nhava Sheva",
             },
             {
+                # Southern Arabian Sea approach
                 "mmsi": "419003890",
                 "name": "SCI RATNAGIRI",
-                "lat": 18.8420,
-                "lon": 72.7150,
+                "lat": 18.8000,
+                "lon": 72.6800,
                 "speed": 15.2,
-                "heading": 35.0,
+                "heading": 50.0,  # northeast toward harbour
                 "destination_port": "Mumbai Port (MbPA / Indira Dock)",
             },
             {
+                # Open Arabian Sea — well clear of Mumbai peninsula
                 "mmsi": "419004112",
                 "name": "MT ARABIAN PRIDE",
-                "lat": 18.7750,
-                "lon": 72.6400,
+                "lat": 18.7500,
+                "lon": 72.6000,
                 "speed": 11.4,
-                "heading": 48.0,
+                "heading": 55.0,  # northeast toward Mumbai
                 "destination_port": "BMCT (Bharat Mumbai Container Terminals)",
             },
             {
+                # JNPT harbour channel — confirmed water
                 "mmsi": "419005445",
                 "name": "TUG URAN STAR",
-                "lat": 18.9410,
-                "lon": 72.9600,
+                "lat": 18.9300,
+                "lon": 72.9550,
                 "speed": 6.5,
-                "heading": 210.0,
+                "heading": 200.0,
                 "destination_port": "Jawaharlal Nehru Port (JNPT / Nhava Sheva)",
             },
             {
+                # Southern sea approach, heading toward Mumbai Harbour
                 "mmsi": "419006778",
                 "name": "MAERSK KONKAN",
-                "lat": 19.0120,
-                "lon": 72.7650,
+                "lat": 18.8300,
+                "lon": 72.7400,
                 "speed": 14.0,
-                "heading": 135.0,
+                "heading": 60.0,  # northeast toward harbour
                 "destination_port": "Mumbai Port (MbPA / Indira Dock)",
             },
         ]

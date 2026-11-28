@@ -19,9 +19,18 @@ from ..models.eta_predictor import predict_delay
 from ..models.demand_forecast import get_forecast_json
 from ..db.database import get_db
 from ..config import settings
-from ..db.models import Alert, Cargo, CargoEvidenceImage, Contact, Message, Port, Vessel, Warehouse, WeatherEvent
+from ..db.models import Alert, Cargo, CargoEvidenceImage, Contact, Message, Port, Truck, Vessel, Warehouse, WeatherEvent
 from ..models.eta_predictor import predict_delay
 from ..services.risk_service import score_weather_risk
+from ..services.emissions_service import (
+    ASSUMED_TRUCK_CARGO_TONNES,
+    ASSUMED_VESSEL_CARGO_TONNES,
+    ROAD_FACTOR_G_PER_TONNE_KM,
+    SEA_FACTOR_G_PER_TONNE_KM,
+    emissions_avoided_kg,
+    truck_daily_emissions_kg,
+    vessel_daily_emissions_kg,
+)
 from ..services.simulation_service import run_simulation
 
 router = APIRouter()
@@ -135,6 +144,26 @@ async def predict_eta(request: EtaRequest):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/api/metrics/emissions")
+async def emissions_metrics(db: AsyncSession = Depends(get_db)):
+    vessels = (await db.execute(select(Vessel))).scalars().all()
+    trucks = (await db.execute(select(Truck))).scalars().all()
+    sea_kg = sum(vessel_daily_emissions_kg(vessel.speed) for vessel in vessels)
+    road_kg = sum(truck_daily_emissions_kg(truck.speed) for truck in trucks)
+    return {
+        "total_emissions_kg_today": round(sea_kg + road_kg, 1),
+        "emissions_by_mode": {"sea": round(sea_kg, 1), "road": round(road_kg, 1)},
+        "emissions_avoided_kg": emissions_avoided_kg(),
+        "is_estimate": True,
+        "assumptions": {
+            "sea_factor_g_per_tonne_km": SEA_FACTOR_G_PER_TONNE_KM,
+            "road_factor_g_per_tonne_km": ROAD_FACTOR_G_PER_TONNE_KM,
+            "vessel_cargo_tonnes": ASSUMED_VESSEL_CARGO_TONNES,
+            "truck_cargo_tonnes": ASSUMED_TRUCK_CARGO_TONNES,
+        },
+    }
 
 
 @router.post("/api/routes/optimize")

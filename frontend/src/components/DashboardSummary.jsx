@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Activity, Bell, Fuel, Gauge, Ship, Users } from 'lucide-react'
+import { Activity, Bell, Fuel, Gauge, Leaf, Ship, Users } from 'lucide-react'
 
 const SAVINGS_KEY = 'coastflow-recommendation-savings'
 const ROLE_OPTIONS = ['Port Ops', 'Shipping Line', 'Warehouse', 'Trucking']
@@ -16,6 +16,7 @@ export function recordRecommendationApplied(recommendation = {}) {
 
 export default function DashboardSummary({ role, onRoleChange, vesselCount, alertCount, connectionStatus, etaAccuracy = 94.2 }) {
   const [saved, setSaved] = useState(() => Number(localStorage.getItem(SAVINGS_KEY) || 0))
+  const [emissions, setEmissions] = useState(null)
 
   useEffect(() => {
     const refresh = () => setSaved(Number(localStorage.getItem(SAVINGS_KEY) || 0))
@@ -25,6 +26,23 @@ export default function DashboardSummary({ role, onRoleChange, vesselCount, aler
       window.removeEventListener('coastflow:savings-updated', refresh)
       window.removeEventListener('storage', refresh)
     }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const load = async () => {
+      try {
+        const response = await fetch('/api/metrics/emissions')
+        if (!response.ok) throw new Error('Emissions unavailable')
+        const payload = await response.json()
+        if (!cancelled) setEmissions(payload)
+      } catch {
+        if (!cancelled) setEmissions(null)
+      }
+    }
+    load()
+    const timer = window.setInterval(load, 15000)
+    return () => { cancelled = true; window.clearInterval(timer) }
   }, [])
 
   const metrics = [
@@ -53,6 +71,14 @@ export default function DashboardSummary({ role, onRoleChange, vesselCount, aler
             {ROLE_OPTIONS.map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>
+      </div>
+      <div className="mt-2 flex flex-col gap-2 rounded-lg border border-emerald-900/70 bg-emerald-950/25 px-3 py-2 sm:flex-row sm:items-center sm:gap-5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200"><Leaf className="h-4 w-4 text-emerald-400" />Greener Logistics</div>
+        {emissions ? <>
+          <div className="text-xs text-slate-300"><span className="font-semibold text-white">{emissions.total_emissions_kg_today.toLocaleString()} kg</span> CO₂ today <span className="text-[10px] text-slate-500">(estimated)</span></div>
+          <div className="min-w-44 flex-1"><div className="mb-1 flex justify-between text-[10px] text-slate-500"><span>Sea {emissions.emissions_by_mode.sea.toLocaleString()} kg</span><span>Road {emissions.emissions_by_mode.road.toLocaleString()} kg</span></div><div className="flex h-1.5 overflow-hidden rounded-full bg-slate-800"><span className="bg-cyan-400" style={{ width: `${(emissions.emissions_by_mode.sea / Math.max(emissions.total_emissions_kg_today, 1)) * 100}%` }} /><span className="bg-amber-400" style={{ width: `${(emissions.emissions_by_mode.road / Math.max(emissions.total_emissions_kg_today, 1)) * 100}%` }} /></div></div>
+          <div className="animate-pulse text-xs text-emerald-300"><span className="font-semibold">{emissions.emissions_avoided_kg.toLocaleString()} kg</span> avoided</div>
+        </> : <div className="text-xs text-slate-500">Emissions service unavailable — retrying…</div>}
       </div>
       {connectionStatus !== 'connected' && <div className="mt-2 flex items-center gap-2 text-[10px] text-amber-300"><Activity className="h-3 w-3" /> Live AIS is unavailable; showing simulator or cached data while reconnecting.</div>}
     </section>

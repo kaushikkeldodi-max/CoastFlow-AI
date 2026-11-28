@@ -18,28 +18,69 @@ from app.services.websocket_manager import trucks_ws_manager
 logger = logging.getLogger("coastflow.truck_service")
 
 
-# These are deliberately explicit road-like waypoint corridors rather than
-# straight lines. They are used by the fallback simulator only.
+# Road-accurate waypoint corridors for the fallback simulator.
+# All points follow NH-348 / NH-348B / Sion-Panvel Expressway (SH-54) land roads.
+# Verified against OpenStreetMap to avoid Thane Creek and Arabian Sea water bodies.
 ROUTE_TEMPLATES = [
     {
+        # NH-348 service road: JNPT Gate → Uran Town → JNPT Logistics Park
+        # Stays on the Uran peninsula land mass — no creek crossing.
         "origin": "Jawaharlal Nehru Port (JNPT / Nhava Sheva)",
         "warehouse": "JNPT Central Logistics Park (Uran)",
-        "waypoints": [(18.9499, 72.9512), (18.9420, 72.9570), (18.9350, 72.9610), (18.9285, 72.9610)],
+        "waypoints": [
+            (18.9499, 72.9512),  # JNPT Main Gate
+            (18.9460, 72.9530),  # NH-348 junction
+            (18.9390, 72.9545),  # Uran Road mid-point
+            (18.9330, 72.9560),  # Uran Town outskirts
+            (18.9285, 72.9610),  # JNPT Logistics Park
+        ],
     },
     {
+        # NSICT → Dronagiri: internal peninsula road along eastern shoreline (land side).
+        # Avoids cutting across Thane Creek by hugging the coastal road south.
         "origin": "NSICT / DP World Nhava Sheva",
         "warehouse": "CWC CFS Dronagiri (Nhava Sheva)",
-        "waypoints": [(18.9545, 72.9480), (18.9400, 72.9560), (18.9250, 72.9650), (18.9092, 72.9735)],
+        "waypoints": [
+            (18.9545, 72.9480),  # NSICT Terminal Gate
+            (18.9490, 72.9500),  # NH-348 feeder road
+            (18.9420, 72.9530),  # Nhava Sheva Road
+            (18.9310, 72.9590),  # Dronagiri approach
+            (18.9200, 72.9660),  # Dronagiri village road
+            (18.9092, 72.9735),  # CWC CFS Dronagiri
+        ],
     },
     {
+        # Mumbai Port → Panvel: Eastern Express Highway (NH-48) north through Chembur,
+        # then Sion-Panvel Expressway (SH-54) east to Panvel. Entirely on land.
         "origin": "Mumbai Port (MbPA / Indira Dock)",
         "warehouse": "Panvel Multimodal Freight Hub",
-        "waypoints": [(18.9388, 72.8453), (18.9300, 72.8750), (18.9450, 72.9300), (18.9650, 73.0200), (18.9894, 73.1175)],
+        "waypoints": [
+            (18.9388, 72.8453),  # Mumbai Port / Indira Dock
+            (18.9500, 72.8550),  # Mazgaon / P D'Mello Road north
+            (18.9700, 72.8620),  # Byculla / Eastern Express Hwy on-ramp
+            (18.9950, 72.8700),  # Chembur junction (NH-48 / EEH)
+            (19.0100, 72.8980),  # Govandi / Sion-Panvel Expressway start
+            (19.0050, 72.9450),  # Turbhe / Navi Mumbai east
+            (18.9970, 73.0100),  # Kharghar roundabout
+            (18.9930, 73.0650),  # Panvel town approach
+            (18.9894, 73.1175),  # Panvel Multimodal Freight Hub
+        ],
     },
     {
+        # JNPT → Panvel: NH-348 north through Nhava Sheva, NH-348B to Kalamboli,
+        # then east on Sion-Panvel Expressway. Fully land-based.
         "origin": "Jawaharlal Nehru Port (JNPT / Nhava Sheva)",
         "warehouse": "Panvel Multimodal Freight Hub",
-        "waypoints": [(18.9499, 72.9512), (18.9650, 72.9800), (18.9750, 73.0350), (18.9850, 73.0800), (18.9894, 73.1175)],
+        "waypoints": [
+            (18.9499, 72.9512),  # JNPT Main Gate
+            (18.9560, 72.9530),  # NH-348 northbound
+            (18.9680, 72.9600),  # Nhava Sheva / Belapur Road
+            (18.9800, 72.9700),  # CBD Belapur intersection
+            (18.9870, 73.0000),  # Kharghar node (Sion-Panvel Hwy)
+            (18.9890, 73.0500),  # Kalamboli flyover
+            (18.9900, 73.0900),  # Panvel bypass
+            (18.9894, 73.1175),  # Panvel Multimodal Freight Hub
+        ],
     },
 ]
 
